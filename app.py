@@ -840,6 +840,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     def fees():
 
         month = request.values.get("month") or current_month()
+        adm_month = request.values.get("adm_month", "").strip() if month == "Admission" else ""
 
         if request.method == "POST":
 
@@ -867,7 +868,7 @@ def create_app(test_config: dict | None = None) -> Flask:
 
             flash("Monthly fees updated.", "success")
 
-            return redirect(url_for("fees", month=month))
+            return redirect(url_for("fees", month=month, adm_month=adm_month or None))
 
         ensure_monthly_fees(month)
 
@@ -877,8 +878,9 @@ def create_app(test_config: dict | None = None) -> Flask:
             "fees.html",
             active="fees",
             month=month,
+            adm_month=adm_month,
             current_month=current_month(),
-            fees=fee_rows(month),
+            fees=fee_rows(month, adm_month),
         )
 
     @app.route("/fees/<int:fee_id>/edit", methods=["GET", "POST"])
@@ -919,6 +921,7 @@ def create_app(test_config: dict | None = None) -> Flask:
         month = request.values.get("month")
         if not month:
             month = current_month()
+        adm_month = request.values.get("adm_month", "").strip() if month == "Admission" else ""
 
         if month != "all" and month != "Admission":
             ensure_monthly_fees(month)
@@ -1047,7 +1050,7 @@ def create_app(test_config: dict | None = None) -> Flask:
 
             return redirect(url_for("receipt", receipt_number=receipt_number))
 
-        history = payment_history(month)
+        history = payment_history(month, adm_month)
         active_residents = g.db.execute(
             """
             SELECT r.id, r.full_name, r.monthly_fee, r.admission_fee, r.admission_fee_paid,
@@ -1086,6 +1089,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             "payments.html",
             active="payments",
             month=month,
+            adm_month=adm_month,
             current_month=current_month(),
             residents=active_residents,
             fees=fees_data,
@@ -1313,6 +1317,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     def reports():
 
         month = request.args.get("month") or current_month()
+        adm_month = request.args.get("adm_month", "").strip() if month == "Admission" else ""
 
         ensure_monthly_fees(month)
 
@@ -1326,13 +1331,15 @@ def create_app(test_config: dict | None = None) -> Flask:
 
             month=month,
 
+            adm_month=adm_month,
+
             current_month=current_month(),
 
-            fees=fee_rows(month),
+            fees=fee_rows(month, adm_month),
 
-            payments=payment_history(month),
+            payments=payment_history(month, adm_month),
 
-            breakdown=collection_breakdown(month),
+            breakdown=collection_breakdown(month, adm_month),
 
         )
 
@@ -2376,7 +2383,20 @@ def refresh_all_statuses_db(db, month: str) -> None:
         for row in rows:
             update_fee_status_db(db, row["id"])
 
-def fee_rows(month: str):
+def fee_rows(month: str, adm_month: str = None):
+
+    if month == "Admission" and adm_month:
+        return g.db.execute(
+            """
+            SELECT mf.*, r.full_name, r.phone, r.nic, rooms.room_number
+            FROM monthly_fees mf
+            JOIN residents r ON r.id = mf.resident_id
+            LEFT JOIN rooms ON rooms.id = r.room_id
+            WHERE mf.month = %s AND to_char(mf.due_date, 'YYYY-MM') = %s
+            ORDER BY r.full_name
+            """,
+            (month, adm_month),
+        ).fetchall()
 
     return g.db.execute(
 
@@ -2400,9 +2420,23 @@ def fee_rows(month: str):
 
     ).fetchall()
 
-def payment_history(month: str = None):
+def payment_history(month: str = None, adm_month: str = None):
 
     if month in ("Admission", "Admission Fee"):
+        if adm_month:
+            return g.db.execute(
+                """
+                SELECT p.*, COALESCE(p.payment_month, mf.month) AS payment_month, mf.month AS fee_month, r.full_name
+                FROM payments p
+                JOIN monthly_fees mf ON mf.id = p.monthly_fee_id
+                JOIN residents r ON r.id = mf.resident_id
+                WHERE (COALESCE(p.payment_month, mf.month) IN ('Admission', 'Admission Fee')
+                       OR mf.month = 'Admission')
+                  AND to_char(p.payment_date, 'YYYY-MM') = %s
+                ORDER BY p.payment_date DESC, p.id DESC
+                """,
+                (adm_month,),
+            ).fetchall()
         return g.db.execute(
             """
             SELECT p.*, COALESCE(p.payment_month, mf.month) AS payment_month, mf.month AS fee_month, r.full_name
@@ -2480,9 +2514,24 @@ def payment_detail(payment_id: int, fresh: bool = True):
 
     )
 
-def collection_breakdown(month: str):
+def collection_breakdown(month: str, adm_month: str = None):
 
     if month in ("Admission", "Admission Fee"):
+        if adm_month:
+            return g.db.execute(
+                """
+                SELECT p.payment_method, COALESCE(SUM(p.amount), 0) AS total, COUNT(*) AS count
+                FROM payments p
+                JOIN monthly_fees mf ON mf.id = p.monthly_fee_id
+                WHERE (COALESCE(p.payment_month, mf.month) IN ('Admission', 'Admission Fee')
+                       OR mf.month = 'Admission')
+                  AND to_char(p.payment_date, 'YYYY-MM') = %s
+                  AND p.is_reversed = 0
+                GROUP BY p.payment_method
+                ORDER BY total DESC
+                """,
+                (adm_month,),
+            ).fetchall()
         return g.db.execute(
             """
             SELECT p.payment_method, COALESCE(SUM(p.amount), 0) AS total, COUNT(*) AS count

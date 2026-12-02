@@ -6,19 +6,31 @@
     <h2>{{ 'Admission Fees Register' if month == 'Admission' else 'Monthly Fees Register' }}</h2>
   </div>
   <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+    {% if month == 'Admission' %}
     <form class="inline-form" method="get" style="display: flex; gap: 8px; align-items: center; margin: 0;">
-      <input type="month" name="month" value="{{ month if month != 'Admission' else current_month }}">
+      <input type="hidden" name="month" value="Admission">
+      <input type="month" name="adm_month" value="{{ adm_month or current_month }}">
+      <button type="submit">Filter Month</button>
+    </form>
+    {% if adm_month %}
+    <a class="button-link button-outline" href="{{ url_for('fees', month='Admission') }}">All Admission Months</a>
+    {% endif %}
+    <a class="button-link button-outline" href="{{ url_for('fees', month=current_month) }}">Current Month</a>
+    {% else %}
+    <form class="inline-form" method="get" style="display: flex; gap: 8px; align-items: center; margin: 0;">
+      <input type="month" name="month" value="{{ month }}">
       <button type="submit">View</button>
     </form>
-    <a class="button-link {{ '' if month == 'Admission' else 'button-outline' }}" href="{{ url_for('fees', month='Admission') }}">Admission Fees</a>
-    {% if month == 'Admission' %}
-    <a class="button-link button-outline" href="{{ url_for('fees', month=current_month) }}">Current Month</a>
+    <a class="button-link button-outline" href="{{ url_for('fees', month='Admission') }}">Admission Fees</a>
     {% endif %}
   </div>
 </section>
 
 <form method="post">
   <input type="hidden" name="month" value="{{ month }}">
+  {% if adm_month %}
+  <input type="hidden" name="adm_month" value="{{ adm_month }}">
+  {% endif %}
   <div class="table-container">
     <table>
       <thead>
