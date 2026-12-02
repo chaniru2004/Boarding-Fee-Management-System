@@ -3,12 +3,18 @@
 <section class="page-head">
   <div>
     <p class="eyebrow">Reports</p>
-    <h2>Monthly Financial Report</h2>
+    <h2>{{ 'Admission Fees Financial Report' if month == 'Admission' else 'Monthly Financial Report' }}</h2>
   </div>
-  <form class="inline-form" method="get">
-    <input type="month" name="month" value="{{ month }}">
-    <button type="submit">View</button>
-  </form>
+  <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+    <form class="inline-form" method="get" style="display: flex; gap: 8px; align-items: center; margin: 0;">
+      <input type="month" name="month" value="{{ month if month != 'Admission' else current_month }}">
+      <button type="submit">View</button>
+    </form>
+    <a class="button-link {{ '' if month == 'Admission' else 'button-outline' }}" href="{{ url_for('reports', month='Admission') }}">Admission Fees</a>
+    {% if month == 'Admission' %}
+    <a class="button-link button-outline" href="{{ url_for('reports', month=current_month) }}">Current Month</a>
+    {% endif %}
+  </div>
 </section>
 
 <div style="margin-bottom: 20px;">

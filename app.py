@@ -873,7 +873,13 @@ def create_app(test_config: dict | None = None) -> Flask:
 
         refresh_all_statuses(month)
 
-        return render_template("fees.html", active="fees", month=month, fees=fee_rows(month))
+        return render_template(
+            "fees.html",
+            active="fees",
+            month=month,
+            current_month=current_month(),
+            fees=fee_rows(month),
+        )
 
     @app.route("/fees/<int:fee_id>/edit", methods=["GET", "POST"])
     def edit_fee(fee_id: int):
@@ -1060,7 +1066,7 @@ def create_app(test_config: dict | None = None) -> Flask:
                 r.full_name
             """
         ).fetchall()
-        fees_data = fee_rows(month if month != "all" else current_month())
+        fees_data = fee_rows(month if month not in ("all", "Admission") else current_month())
 
         selected_resident_id = request.args.get("resident_id", type=int)
         selected_fee_type = request.args.get("fee_type", "monthly")
@@ -1319,6 +1325,8 @@ def create_app(test_config: dict | None = None) -> Flask:
             active="reports",
 
             month=month,
+
+            current_month=current_month(),
 
             fees=fee_rows(month),
 
@@ -2394,6 +2402,19 @@ def fee_rows(month: str):
 
 def payment_history(month: str = None):
 
+    if month in ("Admission", "Admission Fee"):
+        return g.db.execute(
+            """
+            SELECT p.*, COALESCE(p.payment_month, mf.month) AS payment_month, mf.month AS fee_month, r.full_name
+            FROM payments p
+            JOIN monthly_fees mf ON mf.id = p.monthly_fee_id
+            JOIN residents r ON r.id = mf.resident_id
+            WHERE COALESCE(p.payment_month, mf.month) IN ('Admission', 'Admission Fee')
+               OR mf.month = 'Admission'
+            ORDER BY p.payment_date DESC, p.id DESC
+            """
+        ).fetchall()
+
     if month and month != "all":
         return g.db.execute(
 
@@ -2460,6 +2481,20 @@ def payment_detail(payment_id: int, fresh: bool = True):
     )
 
 def collection_breakdown(month: str):
+
+    if month in ("Admission", "Admission Fee"):
+        return g.db.execute(
+            """
+            SELECT p.payment_method, COALESCE(SUM(p.amount), 0) AS total, COUNT(*) AS count
+            FROM payments p
+            JOIN monthly_fees mf ON mf.id = p.monthly_fee_id
+            WHERE (COALESCE(p.payment_month, mf.month) IN ('Admission', 'Admission Fee')
+                   OR mf.month = 'Admission')
+              AND p.is_reversed = 0
+            GROUP BY p.payment_method
+            ORDER BY total DESC
+            """
+        ).fetchall()
 
     if month and month != "all":
         return g.db.execute(

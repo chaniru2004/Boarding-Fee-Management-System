@@ -7,12 +7,16 @@
   </div>
   <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
     <form class="inline-form" method="get" style="display: flex; gap: 8px; align-items: center; margin: 0;">
-      <input type="month" name="month" value="{{ month if month != 'all' else current_month }}">
+      <input type="month" name="month" value="{{ month if month not in ('all', 'Admission') else current_month }}">
       <button type="submit">Filter Month</button>
     </form>
+    <a class="button-link {{ '' if month == 'Admission' else 'button-outline' }}" href="{{ url_for('payments', month='Admission') }}">Admission Fees</a>
     {% if month != 'all' %}
     <a class="button-link button-outline" href="{{ url_for('payments', month='all') }}">Show All Months</a>
     {% else %}
+    <a class="button-link button-outline" href="{{ url_for('payments', month=current_month) }}">Current Month</a>
+    {% endif %}
+    {% if month == 'Admission' %}
     <a class="button-link button-outline" href="{{ url_for('payments', month=current_month) }}">Current Month</a>
     {% endif %}
   </div>
@@ -52,7 +56,7 @@
     </div>
     <div id="paymentMonthField" style="{{ 'display: none;' if selected_fee_type == 'admission' else 'display: block;' }}">
       <label class="field-label">Payment Month</label>
-      <input name="payment_month" id="paymentMonthInput" type="month" value="{{ month if month != 'all' else current_month }}">
+      <input name="payment_month" id="paymentMonthInput" type="month" value="{{ month if month not in ('all', 'Admission') else current_month }}">
     </div>
     <div>
       <label class="field-label">Amount (Rs.)</label>
@@ -89,7 +93,7 @@
 <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 28px; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
   <h3 style="margin: 0;">Payment History</h3>
   <span style="font-size: 13px; color: var(--muted);">
-    Filtered by: <strong>{{ 'All Months' if month == 'all' else month }}</strong> ({{ payments|length }} payment{{ 's' if payments|length != 1 else '' }})
+    Filtered by: <strong>{{ 'All Months' if month == 'all' else ('Admission Fees' if month == 'Admission' else month) }}</strong> ({{ payments|length }} payment{{ 's' if payments|length != 1 else '' }})
   </span>
 </div>
 <div class="table-container">

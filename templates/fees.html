@@ -2,13 +2,19 @@
 {% block content %}
 <section class="page-head">
   <div>
-    <p class="eyebrow">Monthly</p>
-    <h2>Monthly Fees Register</h2>
+    <p class="eyebrow">{{ 'Admission' if month == 'Admission' else 'Monthly' }}</p>
+    <h2>{{ 'Admission Fees Register' if month == 'Admission' else 'Monthly Fees Register' }}</h2>
   </div>
-  <form class="inline-form" method="get">
-    <input type="month" name="month" value="{{ month }}">
-    <button type="submit">View</button>
-  </form>
+  <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+    <form class="inline-form" method="get" style="display: flex; gap: 8px; align-items: center; margin: 0;">
+      <input type="month" name="month" value="{{ month if month != 'Admission' else current_month }}">
+      <button type="submit">View</button>
+    </form>
+    <a class="button-link {{ '' if month == 'Admission' else 'button-outline' }}" href="{{ url_for('fees', month='Admission') }}">Admission Fees</a>
+    {% if month == 'Admission' %}
+    <a class="button-link button-outline" href="{{ url_for('fees', month=current_month) }}">Current Month</a>
+    {% endif %}
+  </div>
 </section>
 
 <form method="post">
@@ -46,7 +52,7 @@
           </td>
         </tr>
         {% else %}
-        <tr><td colspan="8" style="color: var(--muted); text-align: center; padding: 24px;">No monthly fees recorded for this month.</td></tr>
+        <tr><td colspan="8" style="color: var(--muted); text-align: center; padding: 24px;">{{ 'No admission fees recorded.' if month == 'Admission' else 'No monthly fees recorded for this month.' }}</td></tr>
         {% endfor %}
       </tbody>
     </table>
