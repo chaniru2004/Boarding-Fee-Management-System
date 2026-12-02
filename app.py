@@ -168,15 +168,23 @@ def create_app(test_config: dict | None = None) -> Flask:
 
                 COUNT(*) AS count,
 
-                COALESCE(SUM(amount_due), 0) AS due,
+                COALESCE(SUM(mf.amount_due), 0) AS due,
 
-                COALESCE(SUM(amount_paid), 0) AS paid,
+                COALESCE(SUM(mf.amount_paid), 0) AS paid,
 
-                COALESCE(SUM(balance), 0) AS balance
+                COALESCE(SUM(mf.balance), 0) AS balance
 
-            FROM monthly_fees
+            FROM monthly_fees mf
 
-            WHERE month = %s
+            JOIN residents r ON r.id = mf.resident_id
+
+            WHERE mf.month = %s
+              AND NOT (
+                  r.status = 'Left'
+                  AND r.left_date IS NOT NULL
+                  AND mf.month != 'Admission'
+                  AND mf.month > to_char(r.left_date, 'YYYY-MM')
+              )
 
             """,
 
@@ -186,7 +194,19 @@ def create_app(test_config: dict | None = None) -> Flask:
 
         statuses = g.db.execute(
 
-            "SELECT status, COUNT(*) AS count FROM monthly_fees WHERE month = %s GROUP BY status",
+            """
+            SELECT mf.status, COUNT(*) AS count
+            FROM monthly_fees mf
+            JOIN residents r ON r.id = mf.resident_id
+            WHERE mf.month = %s
+              AND NOT (
+                  r.status = 'Left'
+                  AND r.left_date IS NOT NULL
+                  AND mf.month != 'Admission'
+                  AND mf.month > to_char(r.left_date, 'YYYY-MM')
+              )
+            GROUP BY mf.status
+            """,
 
             (month,),
 
@@ -1058,7 +1078,15 @@ def create_app(test_config: dict | None = None) -> Flask:
             FROM residents r
             LEFT JOIN rooms ON rooms.id = r.room_id
             WHERE r.status IN ('Active', 'Soon to Arrive') OR EXISTS (
-                SELECT 1 FROM monthly_fees mf WHERE mf.resident_id = r.id AND mf.balance > 0
+                SELECT 1 FROM monthly_fees mf
+                WHERE mf.resident_id = r.id
+                  AND mf.balance > 0
+                  AND NOT (
+                      r.status = 'Left'
+                      AND r.left_date IS NOT NULL
+                      AND mf.month != 'Admission'
+                      AND mf.month > to_char(r.left_date, 'YYYY-MM')
+                  )
             )
             ORDER BY
                 CASE
@@ -1299,7 +1327,14 @@ def create_app(test_config: dict | None = None) -> Flask:
             FROM monthly_fees mf
             JOIN residents r ON r.id = mf.resident_id
             LEFT JOIN rooms ON rooms.id = r.room_id
-            WHERE mf.month = %s AND mf.status IN ('Unpaid', 'Part Paid', 'Overdue')
+            WHERE mf.month = %s
+              AND mf.status IN ('Unpaid', 'Part Paid', 'Overdue')
+              AND NOT (
+                  r.status = 'Left'
+                  AND r.left_date IS NOT NULL
+                  AND mf.month != 'Admission'
+                  AND mf.month > to_char(r.left_date, 'YYYY-MM')
+              )
             ORDER BY mf.status, r.full_name
             """,
             (month,),
@@ -2411,6 +2446,12 @@ def fee_rows(month: str, adm_month: str = None):
         LEFT JOIN rooms ON rooms.id = r.room_id
 
         WHERE mf.month = %s
+          AND NOT (
+              r.status = 'Left'
+              AND r.left_date IS NOT NULL
+              AND mf.month != 'Admission'
+              AND mf.month > to_char(r.left_date, 'YYYY-MM')
+          )
 
         ORDER BY r.full_name
 
