@@ -108,6 +108,7 @@
         <option value="Active">Active</option>
         <option value="Soon to Arrive">Soon to Arrive (Book Room)</option>
         <option value="Left">Left Boarding</option>
+        <option value="Not Coming">Not Coming (Release Room)</option>
         <option value="Inactive">Inactive</option>
       </select>
     </div>
@@ -125,6 +126,8 @@
         Showing <strong>Soon to Arrive Members / Bookings</strong> ({{ counts.soon_count or 0 }})
       {% elif status_filter == 'Left' %}
         Showing <strong>Left Boarding / Previous Members</strong> ({{ counts.left_count }})
+      {% elif status_filter == 'Not Coming' %}
+        Showing <strong>Not Coming / Cancelled Bookings</strong> ({{ counts.not_coming_count or 0 }})
       {% elif status_filter == 'Inactive' %}
         Showing <strong>Inactive Residents</strong> ({{ counts.inactive_count }})
       {% else %}
@@ -149,6 +152,9 @@
   </a>
   <a href="{{ url_for('residents', status='Left') }}" class="tab-btn {{ 'active' if status_filter == 'Left' else '' }}">
     Left Members ({{ counts.left_count }})
+  </a>
+  <a href="{{ url_for('residents', status='Not Coming') }}" class="tab-btn {{ 'active' if status_filter == 'Not Coming' else '' }}">
+    Not Coming ({{ counts.not_coming_count or 0 }})
   </a>
   {% if counts.inactive_count > 0 %}
   <a href="{{ url_for('residents', status='Inactive') }}" class="tab-btn {{ 'active' if status_filter == 'Inactive' else '' }}">
@@ -297,6 +303,9 @@
           <form method="post" action="{{ url_for('check_in_resident', resident_id=resident.id) }}" style="display:inline;" onsubmit="return confirm('Check in {{ resident.full_name }} as an Active resident? Their booked room will become their active room.');">
             <button type="submit" class="button-success button-sm" title="Mark as arrived and activate">Check In</button>
           </form>
+          <form method="post" action="{{ url_for('mark_resident_not_coming', resident_id=resident.id) }}" style="display:inline;" onsubmit="return confirm('Mark {{ resident.full_name }} as Not Coming? Their booked room will be released.');">
+            <button type="submit" class="button-warning button-sm" title="Mark as not coming and release booked room">Not Coming</button>
+          </form>
           <a class="button-link button-sm" href="{{ url_for('edit_resident', resident_id=resident.id) }}">Edit</a>
           <form method="post" action="{{ url_for('delete_resident', resident_id=resident.id) }}" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete {{ resident.full_name }}?');">
             <button type="submit" class="button-danger button-sm" title="Delete resident">Delete</button>
@@ -380,6 +389,72 @@
       </tr>
       {% else %}
       <tr><td colspan="10" style="color: var(--muted); text-align: center; padding: 24px;">No members recorded as left yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+{% if status_filter in ['all', 'Not Coming'] and (not_coming_residents or status_filter == 'Not Coming') %}
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px;">
+  <div>
+    <h4 style="margin: 0; display: flex; align-items: center; gap: 8px; font-size: 16px; color: #64748b;">
+      Not Coming / Cancelled Bookings
+      <span class="badge badge-inactive" style="font-size: 11px;">{{ counts.not_coming_count or 0 }} Not Coming</span>
+    </h4>
+    <p style="font-size: 12px; color: var(--muted); margin: 3px 0 0;">
+      Prospective residents who cancelled or are not coming. Any booked room has been released.
+    </p>
+  </div>
+</div>
+
+<div class="table-container" style="margin-bottom: 32px;">
+  <table>
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>NIC</th>
+        <th>Booked Room</th>
+        <th>Expected Arrival</th>
+        <th>Phone</th>
+        <th>Monthly Fee</th>
+        <th>Status</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for resident in not_coming_residents %}
+      <tr class="resident-table-row">
+        <td class="resident-name-cell">
+          <a class="resident-profile-link" href="{{ url_for('resident_profile', resident_id=resident.id) }}">
+            {% if resident.photo_data %}<img src="{{ resident.photo_data }}" class="resident-avatar" alt="{{ resident.full_name }}">{% endif %}
+            <strong>{{ resident.full_name }}</strong>
+          </a>
+        </td>
+        <td>{{ resident.nic or "-" }}</td>
+        <td>
+          {% if resident.previous_room_number %}
+            <span style="color: var(--muted);">Released ({{ resident.previous_room_number }})</span>
+          {% else %}
+            <span style="color: var(--muted);">-</span>
+          {% endif %}
+        </td>
+        <td>{{ resident.expected_arrival_date or "-" }}</td>
+        <td>{{ resident.phone or "-" }}</td>
+        <td>Rs. {{ money(resident.monthly_fee) }}</td>
+        <td><span class="badge badge-inactive">Not Coming</span></td>
+        <td class="actions-cell">
+          <a class="button-link button-sm" href="{{ url_for('edit_resident', resident_id=resident.id) }}">Edit</a>
+          <form method="post" action="{{ url_for('reactivate_resident', resident_id=resident.id) }}" style="display:inline;" onsubmit="return confirm('Reactivate {{ resident.full_name }} as an Active resident?');">
+            <button type="submit" class="button-success button-sm" title="Reactivate as Active resident">Reactivate</button>
+          </form>
+          <form method="post" action="{{ url_for('delete_resident', resident_id=resident.id) }}" style="display:inline;" onsubmit="return confirm('Delete {{ resident.full_name }}?');">
+            <button type="submit" class="button-danger button-sm" title="Delete resident">Delete</button>
+          </form>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="8" style="color: var(--muted); text-align: center; padding: 24px;">No not-coming residents recorded.</td></tr>
       {% endfor %}
     </tbody>
   </table>

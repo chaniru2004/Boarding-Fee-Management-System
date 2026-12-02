@@ -109,9 +109,9 @@
     <div>
       <label class="field-label">Status</label>
       <select name="status" id="residentStatus" onchange="handleStatusChange()">
-        {% for s in ["Active", "Soon to Arrive", "Left", "Inactive"] %}
+        {% for s in ["Active", "Soon to Arrive", "Left", "Not Coming", "Inactive"] %}
         <option value="{{ s }}" {{ 'selected' if resident.status == s else '' }}>
-          {% if s == 'Left' %}Left Boarding (Vacate Room){% elif s == 'Soon to Arrive' %}Soon to Arrive (Book Room){% else %}{{ s }}{% endif %}
+          {% if s == 'Left' %}Left Boarding (Vacate Room){% elif s == 'Soon to Arrive' %}Soon to Arrive (Book Room){% elif s == 'Not Coming' %}Not Coming (Release Room){% else %}{{ s }}{% endif %}
         </option>
         {% endfor %}
       </select>
@@ -157,6 +157,9 @@
       </div>
       <button type="submit" class="button-success">Check In as Active Resident</button>
     </div>
+  </form>
+  <form method="post" action="{{ url_for('mark_resident_not_coming', resident_id=resident.id) }}" style="margin-top: 12px;" onsubmit="return confirm('Mark {{ resident.full_name }} as Not Coming? Their booked room will be released.');">
+    <button type="submit" class="button-warning">Mark as Not Coming (Release Room)</button>
   </form>
 </section>
 {% else %}

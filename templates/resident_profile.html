@@ -21,7 +21,7 @@
     <p class="eyebrow">{{ resident.status or 'Resident' }}</p>
     <h3>{{ resident.full_name }}</h3>
     <p class="profile-subtitle">NIC: {{ resident.nic or 'Not provided' }}</p>
-    <span class="badge {{ 'badge-active' if resident.status == 'Active' else 'badge-booking' if resident.status == 'Soon to Arrive' else 'badge-left' }}">{{ resident.status or 'Unknown' }}</span>
+    <span class="badge {{ 'badge-active' if resident.status == 'Active' else 'badge-booking' if resident.status == 'Soon to Arrive' else 'badge-inactive' if resident.status in ('Not Coming', 'Inactive') else 'badge-left' }}">{{ resident.status or 'Unknown' }}</span>
   </div>
 </section>
 

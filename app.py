@@ -274,6 +274,10 @@ def create_app(test_config: dict | None = None) -> Flask:
                 previous_room_id = room_id
                 room_id = None
                 left_date = request.form.get("left_date") or date.today().isoformat()
+            elif status == "Not Coming":
+                previous_room_id = room_id
+                room_id = None
+                left_date = None
 
             joined_date = request.form.get("joined_date") or None
             expected_arrival_date = request.form.get("expected_arrival_date") or None
@@ -348,7 +352,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             else:
                 flash("Resident saved successfully.", "success")
 
-            return redirect(url_for("residents", status=status if status in ("Active", "Soon to Arrive", "Left") else "all"))
+            return redirect(url_for("residents", status=status if status in ("Active", "Soon to Arrive", "Left", "Not Coming") else "all"))
 
         status_filter = request.args.get("status", "all")
         where_clause = ""
@@ -371,8 +375,9 @@ def create_app(test_config: dict | None = None) -> Flask:
                     WHEN r.status = 'Active' THEN 1
                     WHEN r.status = 'Soon to Arrive' THEN 2
                     WHEN r.status = 'Left' THEN 3
-                    WHEN r.status = 'Inactive' THEN 4
-                    ELSE 5
+                    WHEN r.status = 'Not Coming' THEN 4
+                    WHEN r.status = 'Inactive' THEN 5
+                    ELSE 6
                 END,
                 r.full_name
             """,
@@ -386,6 +391,7 @@ def create_app(test_config: dict | None = None) -> Flask:
                 COUNT(*) FILTER (WHERE status = 'Active') AS active_count,
                 COUNT(*) FILTER (WHERE status = 'Soon to Arrive') AS soon_count,
                 COUNT(*) FILTER (WHERE status = 'Left') AS left_count,
+                COUNT(*) FILTER (WHERE status = 'Not Coming') AS not_coming_count,
                 COUNT(*) FILTER (WHERE status = 'Inactive') AS inactive_count
             FROM residents
             """
@@ -410,6 +416,7 @@ def create_app(test_config: dict | None = None) -> Flask:
         active_residents = [r for r in rows if r["status"] == "Active"]
         soon_residents = [r for r in rows if r["status"] == "Soon to Arrive"]
         left_residents = [r for r in rows if r["status"] == "Left"]
+        not_coming_residents = [r for r in rows if r["status"] == "Not Coming"]
         inactive_residents = [r for r in rows if r["status"] == "Inactive"]
 
         return render_template(
@@ -419,6 +426,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             active_residents=active_residents,
             soon_residents=soon_residents,
             left_residents=left_residents,
+            not_coming_residents=not_coming_residents,
             inactive_residents=inactive_residents,
             rooms=rooms,
             status_filter=status_filter,
@@ -564,6 +572,52 @@ def create_app(test_config: dict | None = None) -> Flask:
             )
         return redirect(url_for("residents"))
 
+    @app.route("/residents/<int:resident_id>/not-coming", methods=["POST"])
+    def mark_resident_not_coming(resident_id: int):
+        resident = get_one(
+            """
+            SELECT r.*, rooms.room_number
+            FROM residents r
+            LEFT JOIN rooms ON rooms.id = r.room_id
+            WHERE r.id = %s
+            """,
+            (resident_id,),
+        )
+        room_id = resident.get("room_id")
+        room_number = resident.get("room_number") or "No room"
+
+        g.db.execute(
+            """
+            UPDATE residents
+            SET status = 'Not Coming',
+                previous_room_id = COALESCE(room_id, previous_room_id),
+                room_id = NULL,
+                left_date = NULL
+            WHERE id = %s
+            """,
+            (resident_id,),
+        )
+        log_audit(
+            "UPDATE",
+            "residents",
+            str(resident_id),
+            resident.get("status") or "Soon to Arrive",
+            f"Marked as Not Coming; room {room_number} released",
+        )
+        g.db.commit()
+        if room_id:
+            flash(
+                f"Resident '{resident['full_name']}' was marked as Not Coming. "
+                f"Booked room '{room_number}' has been released.",
+                "success",
+            )
+        else:
+            flash(
+                f"Resident '{resident['full_name']}' was marked as Not Coming.",
+                "success",
+            )
+        return redirect(url_for("residents", status="Not Coming"))
+
     @app.route("/residents/<int:resident_id>/reactivate", methods=["POST"])
     def reactivate_resident(resident_id: int):
         resident = get_one("SELECT * FROM residents WHERE id = %s", (resident_id,))
@@ -627,6 +681,13 @@ def create_app(test_config: dict | None = None) -> Flask:
                 room_id = None
                 if not left_date:
                     left_date = resident.get("left_date") or date.today().isoformat()
+            elif new_status == "Not Coming":
+                if room_id:
+                    previous_room_id = room_id
+                elif resident.get("room_id"):
+                    previous_room_id = resident["room_id"]
+                room_id = None
+                left_date = None
             elif new_status in ("Active", "Soon to Arrive"):
                 left_date = None
 
