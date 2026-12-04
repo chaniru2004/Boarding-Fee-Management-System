@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Client Details - Boarding Fee Management</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body class="standalone-body">
+  <header class="client-topbar">
+    <div class="client-topbar-inner">
+      <div class="brand">
+        <span class="brand-badge">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+            <polyline points="9 22 9 12 15 12 15 22"></polyline>
+          </svg>
+        </span>
+        <div>
+          <h1>Boarding Fee Management</h1>
+          <span class="client-topbar-sub">Client Details &amp; Resident Profiles</span>
+        </div>
+      </div>
+      <div class="client-topbar-actions">
+        {% if admin_username %}
+          <a class="button-link" href="{{ url_for('dashboard') }}">Open Admin Panel</a>
+        {% else %}
+          <a class="button-link" href="{{ url_for('admin_login') }}">Admin Login</a>
+        {% endif %}
+      </div>
+    </div>
+  </header>
+
+  <main class="client-main">
+    <section class="page-head">
+      <div>
+        <p class="eyebrow">Resident Directory · {{ format_month(month) }}</p>
+        <h2>Client Details View</h2>
+      </div>
+      <div class="profile-actions">
+        <button type="button" class="button-secondary" id="toggleAllDetailsBtn" onclick="toggleAllClientDetails()">Expand All History</button>
+      </div>
+    </section>
+
+    <section class="stats">
+      <article>
+        <span>Total Residents</span>
+        <strong>{{ counts.total }}</strong>
+      </article>
+      <article>
+        <span>Active</span>
+        <strong style="color: #15803d;">{{ counts.active }}</strong>
+      </article>
+      <article>
+        <span>Soon to Arrive</span>
+        <strong style="color: #0284c7;">{{ counts.soon }}</strong>
+      </article>
+      <article>
+        <span>Left Boarding</span>
+        <strong style="color: #b45309;">{{ counts.left }}</strong>
+      </article>
+    </section>
+
+    <form class="panel client-filter-bar" method="get" action="{{ url_for('client_details') }}">
+      <div class="client-filter-fields">
+        <div class="client-search-field">
+          <label class="field-label" for="clientSearch">Search Resident, Room, NIC, Phone, or Faculty</label>
+          <input id="clientSearch" name="q" type="search" value="{{ search_query }}" placeholder="Search by name, room number, NIC, phone...">
+        </div>
+        <div class="client-status-field">
+          <label class="field-label" for="statusFilter">Status</label>
+          <select id="statusFilter" name="status">
+            <option value="">All Statuses</option>
+            <option value="Active" {{ 'selected' if status_filter == 'Active' else '' }}>Active</option>
+            <option value="Soon to Arrive" {{ 'selected' if status_filter == 'Soon to Arrive' else '' }}>Soon to Arrive</option>
+            <option value="Left" {{ 'selected' if status_filter == 'Left' else '' }}>Left</option>
+            <option value="Not Coming" {{ 'selected' if status_filter == 'Not Coming' else '' }}>Not Coming</option>
+          </select>
+        </div>
+      </div>
+      <div class="client-filter-actions">
+        <button type="submit">Filter</button>
+        {% if search_query or status_filter %}
+          <a class="button-link button-secondary" href="{{ url_for('client_details') }}">Clear</a>
+        {% endif %}
+      </div>
+    </form>
+
+    {% if profiles %}
+      <div class="client-profiles-list">
+        {% for item in profiles %}
+          {% set resident = item.resident %}
+          {% set fees = item.fees %}
+          {% set payments = item.payments %}
+          <article class="panel client-profile-card">
+            <div class="client-card-header">
+              <div class="client-identity">
+                {% if resident.photo_data %}
+                  <img class="client-avatar" src="{{ resident.photo_data }}" alt="{{ resident.full_name }}">
+                {% else %}
+                  <div class="client-avatar client-avatar-placeholder">{{ resident.full_name[:1] }}</div>
+                {% endif %}
+                <div>
+                  <div class="client-name-row">
+                    <h3>{{ resident.full_name }}</h3>
+                    <span class="badge {{ 'badge-active' if resident.status == 'Active' else 'badge-booking' if resident.status == 'Soon to Arrive' else 'badge-inactive' if resident.status in ('Not Coming', 'Inactive') else 'badge-left' }}">
+                      {{ resident.status or 'Unknown' }}
+                    </span>
+                  </div>
+                  <p class="client-meta-line">
+                    <strong>Room:</strong>
+                    {% if resident.room_number %}
+                      {{ resident.room_number }}{% if resident.room_floor %} ({{ resident.room_floor }}){% endif %}
+                    {% elif resident.status == 'Left' and resident.previous_room_number %}
+                      Previously {{ resident.previous_room_number }}
+                    {% else %}
+                      Not assigned
+                    {% endif %}
+                    &middot;
+                    <strong>Monthly Fee:</strong> Rs. {{ money(resident.monthly_fee) }}
+                  </p>
+                </div>
+              </div>
+
+              <div class="client-summary-pills">
+                <div class="client-pill">
+                  <span>Total Due</span>
+                  <strong>Rs. {{ money(item.total_due) }}</strong>
+                </div>
+                <div class="client-pill">
+                  <span>Total Paid</span>
+                  <strong style="color: #15803d;">Rs. {{ money(item.total_paid) }}</strong>
+                </div>
+                <div class="client-pill">
+                  <span>Balance</span>
+                  <strong style="color: {{ '#dc2626' if item.total_balance > 0 else '#15803d' }};">Rs. {{ money(item.total_balance) }}</strong>
+                </div>
+              </div>
+            </div>
+
+            <div class="client-detail-grid">
+              <div><span>Phone</span><strong>{{ resident.phone or '-' }}</strong></div>
+              <div><span>NIC</span><strong>{{ resident.nic or '-' }}</strong></div>
+              <div><span>Faculty</span><strong>{{ resident.faculty or '-' }}</strong></div>
+              <div><span>Joined Date</span><strong>{{ resident.joined_date or '-' }}</strong></div>
+              {% if resident.status == 'Soon to Arrive' and resident.expected_arrival_date %}
+                <div><span>Expected Arrival</span><strong>{{ resident.expected_arrival_date }}</strong></div>
+              {% endif %}
+              {% if resident.status == 'Left' and resident.left_date %}
+                <div><span>Left Date</span><strong>{{ resident.left_date }}</strong></div>
+              {% endif %}
+              <div><span>Guardian</span><strong>{{ resident.guardian_name or '-' }}{% if resident.guardian_phone %} ({{ resident.guardian_phone }}){% endif %}</strong></div>
+              <div><span>Address</span><strong>{{ resident.address or '-' }}</strong></div>
+            </div>
+
+            <details class="client-history-details" {% if profiles|length <= 3 %}open{% endif %}>
+              <summary>
+                <span>Fees ({{ fees|length }}) &amp; Payment History ({{ payments|length }})</span>
+                <span class="client-summary-hint">Click to toggle</span>
+              </summary>
+
+              <div class="client-history-body">
+                <div>
+                  <h4>Fee Schedule &amp; Status</h4>
+                  <div class="table-container">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Period</th>
+                          <th>Due Date</th>
+                          <th>Amount Due</th>
+                          <th>Paid</th>
+                          <th>Balance</th>
+                          <th>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {% for fee in fees %}
+                          <tr>
+                            <td><strong>{{ 'Admission Fee' if fee.month == 'Admission' else format_month(fee.month) }}</strong></td>
+                            <td>{{ fee.due_date or '-' }}</td>
+                            <td>Rs. {{ money(fee.amount_due) }}</td>
+                            <td>Rs. {{ money(fee.amount_paid) }}</td>
+                            <td><strong>Rs. {{ money(fee.balance) }}</strong></td>
+                            <td>
+                              <span class="badge {{ 'badge-paid' if fee.status == 'Paid' else 'badge-part-paid' if fee.status == 'Part Paid' else 'badge-overdue' if fee.status == 'Overdue' else 'badge-unpaid' }}">
+                                {{ fee.status }}
+                              </span>
+                            </td>
+                          </tr>
+                        {% else %}
+                          <tr><td colspan="6" class="empty-state">No fee records found.</td></tr>
+                        {% endfor %}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <div>
+                  <h4>Payment History</h4>
+                  <div class="table-container">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Date</th>
+                          <th>Period</th>
+                          <th>Receipt</th>
+                          <th>Method</th>
+                          <th>Amount</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {% for payment in payments %}
+                          <tr class="{{ 'row-reversed' if payment.is_reversed else '' }}">
+                            <td>{{ payment.payment_date or '-' }}</td>
+                            <td>{{ 'Admission Fee' if payment.month == 'Admission' else format_month(payment.month) }}</td>
+                            <td>
+                              {{ payment.receipt_number }}
+                              {% if payment.is_reversed %}
+                                <span class="badge badge-inactive">Reversed</span>
+                              {% endif %}
+                            </td>
+                            <td>{{ payment.payment_method }}</td>
+                            <td><strong>Rs. {{ money(payment.amount) }}</strong></td>
+                          </tr>
+                        {% else %}
+                          <tr><td colspan="5" class="empty-state">No payments recorded yet.</td></tr>
+                        {% endfor %}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </details>
+          </article>
+        {% endfor %}
+      </div>
+    {% else %}
+      <section class="panel empty-state">
+        <p style="margin: 0;">No resident profiles match your filter.</p>
+      </section>
+    {% endif %}
+  </main>
+
+  <script>
+    function toggleAllClientDetails() {
+      const items = document.querySelectorAll('.client-history-details');
+      if (!items.length) return;
+      const anyClosed = Array.from(items).some(el => !el.open);
+      items.forEach(el => { el.open = anyClosed; });
+      const btn = document.getElementById('toggleAllDetailsBtn');
+      if (btn) {
+        btn.textContent = anyClosed ? 'Collapse All History' : 'Expand All History';
+      }
+    }
+  </script>
+</body>
+</html>

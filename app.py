@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import csv
+import hmac
 import io
 import os
 import re
@@ -40,7 +41,7 @@ try:
 except ImportError:
     pass
 
-from flask import Flask, flash, g, redirect, render_template, request, send_file, url_for
+from flask import Flask, flash, g, redirect, render_template, request, send_file, session, url_for
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -56,6 +57,8 @@ if env_file.exists():
 DATABASE_URL = os.environ.get("DATABASE_URL")
 
 PAYMENT_METHODS = ("Cash", "Bank Transfer", "Online/Mobile Transfer", "Other")
+ADMIN_USERNAME = os.environ.get("ADMIN_USERNAME", "Admin")
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "Chan@123")
 MAX_RESIDENT_PHOTO_BYTES = 2 * 1024 * 1024
 MAX_RESIDENT_UPLOAD_BYTES = 12 * 1024 * 1024
 ALLOWED_RESIDENT_PHOTO_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif"}
@@ -120,6 +123,12 @@ def create_app(test_config: dict | None = None) -> Flask:
 
         g.db = get_db()
 
+        if request.path.startswith("/admin") and request.endpoint != "admin_login":
+
+            if not session.get("admin_logged_in"):
+
+                return redirect(url_for("admin_login", next=request.full_path.rstrip("?")))
+
     @app.teardown_appcontext
 
     def close_db(error: Exception | None = None) -> None:
@@ -148,9 +157,285 @@ def create_app(test_config: dict | None = None) -> Flask:
 
             "current_month": current_month(),
 
+            "admin_username": session.get("admin_username"),
+
         }
 
     @app.route("/")
+
+    def client_details():
+
+        status_filter = (request.args.get("status") or "").strip()
+
+        search_query = (request.args.get("q") or "").strip()
+
+        month = current_month()
+
+        ensure_monthly_fees(month)
+
+        refresh_all_statuses(month)
+
+        residents_rows = g.db.execute(
+
+            """
+
+            SELECT r.*,
+
+                   rooms.room_number,
+
+                   rooms.floor AS room_floor,
+
+                   prev_rooms.room_number AS previous_room_number
+
+            FROM residents r
+
+            LEFT JOIN rooms ON rooms.id = r.room_id
+
+            LEFT JOIN rooms prev_rooms ON prev_rooms.id = r.previous_room_id
+
+            ORDER BY
+
+                CASE r.status
+
+                    WHEN 'Active' THEN 0
+
+                    WHEN 'Soon to Arrive' THEN 1
+
+                    WHEN 'Left' THEN 2
+
+                    ELSE 3
+
+                END,
+
+                LOWER(r.full_name) ASC
+
+            """
+
+        ).fetchall()
+
+        all_fees = g.db.execute(
+
+            """
+
+            SELECT * FROM monthly_fees
+
+            ORDER BY CASE WHEN month = 'Admission' THEN 0 ELSE 1 END, month DESC
+
+            """
+
+        ).fetchall()
+
+        all_payments = g.db.execute(
+
+            """
+
+            SELECT p.*, mf.resident_id, mf.month
+
+            FROM payments p
+
+            JOIN monthly_fees mf ON mf.id = p.monthly_fee_id
+
+            ORDER BY p.payment_date DESC, p.created_at DESC
+
+            """
+
+        ).fetchall()
+
+        fees_by_resident: dict[int, list[dict]] = {}
+
+        for fee in all_fees:
+
+            fees_by_resident.setdefault(fee["resident_id"], []).append(fee)
+
+        payments_by_resident: dict[int, list[dict]] = {}
+
+        for payment in all_payments:
+
+            payments_by_resident.setdefault(payment["resident_id"], []).append(payment)
+
+        counts = {
+
+            "total": len(residents_rows),
+
+            "active": 0,
+
+            "soon": 0,
+
+            "left": 0,
+
+            "other": 0,
+
+        }
+
+        profiles = []
+
+        q_lower = search_query.lower()
+
+        for r in residents_rows:
+
+            r_status = r["status"] or "Active"
+
+            if r_status == "Active":
+
+                counts["active"] += 1
+
+            elif r_status == "Soon to Arrive":
+
+                counts["soon"] += 1
+
+            elif r_status == "Left":
+
+                counts["left"] += 1
+
+            else:
+
+                counts["other"] += 1
+
+            if status_filter and r_status != status_filter:
+
+                continue
+
+            if q_lower:
+
+                haystack = " ".join(
+
+                    str(v or "")
+
+                    for v in (
+
+                        r["full_name"],
+
+                        r["room_number"],
+
+                        r["previous_room_number"],
+
+                        r["nic"],
+
+                        r["phone"],
+
+                        r["faculty"],
+
+                        r_status,
+
+                    )
+
+                ).lower()
+
+                if q_lower not in haystack:
+
+                    continue
+
+            r_fees = fees_by_resident.get(r["id"], [])
+
+            r_payments = payments_by_resident.get(r["id"], [])
+
+            total_due = sum((Decimal(str(f["amount_due"] or 0)) for f in r_fees), Decimal("0"))
+
+            total_paid = sum((Decimal(str(f["amount_paid"] or 0)) for f in r_fees), Decimal("0"))
+
+            total_balance = sum((Decimal(str(f["balance"] or 0)) for f in r_fees), Decimal("0"))
+
+            current_fee = next((f for f in r_fees if f["month"] == month), None)
+
+            profiles.append(
+
+                {
+
+                    "resident": r,
+
+                    "fees": r_fees,
+
+                    "payments": r_payments,
+
+                    "total_due": total_due,
+
+                    "total_paid": total_paid,
+
+                    "total_balance": total_balance,
+
+                    "current_fee": current_fee,
+
+                }
+
+            )
+
+        return render_template(
+
+            "client_view.html",
+
+            profiles=profiles,
+
+            counts=counts,
+
+            status_filter=status_filter,
+
+            search_query=search_query,
+
+            month=month,
+
+        )
+
+    @app.route("/login")
+
+    def login_redirect():
+
+        return redirect(url_for("admin_login"))
+
+    @app.route("/admin/login", methods=["GET", "POST"])
+
+    def admin_login():
+
+        if session.get("admin_logged_in"):
+
+            return redirect(url_for("dashboard"))
+
+        error = None
+
+        next_url = request.args.get("next") or request.form.get("next") or ""
+
+        if request.method == "POST":
+
+            username = (request.form.get("username") or "").strip()
+
+            password = request.form.get("password") or ""
+
+            expected_user = app.config.get("ADMIN_USERNAME", ADMIN_USERNAME)
+
+            expected_pass = app.config.get("ADMIN_PASSWORD", ADMIN_PASSWORD)
+
+            if hmac.compare_digest(username, expected_user) and hmac.compare_digest(password, expected_pass):
+
+                session["admin_logged_in"] = True
+
+                session["admin_username"] = expected_user
+
+                flash("Signed in to Admin Panel.", "success")
+
+                if next_url and next_url.startswith("/admin"):
+
+                    return redirect(next_url)
+
+                return redirect(url_for("dashboard"))
+
+            error = "Invalid username or password."
+
+        return render_template("login.html", error=error, next_url=next_url)
+
+    @app.route("/admin/logout", methods=["POST", "GET"])
+
+    def admin_logout():
+
+        session.pop("admin_logged_in", None)
+
+        session.pop("admin_username", None)
+
+        flash("You have been signed out.", "info")
+
+        return redirect(url_for("admin_login"))
+
+    @app.route("/admin")
+
+    @app.route("/admin/")
 
     def dashboard():
 
@@ -256,7 +541,7 @@ def create_app(test_config: dict | None = None) -> Flask:
 
         )
 
-    @app.route("/residents", methods=["GET", "POST"])
+    @app.route("/admin/residents", methods=["GET", "POST"])
 
     def residents():
 
@@ -434,7 +719,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             total_available_beds=total_available_beds,
         )
 
-    @app.route("/residents/<int:resident_id>")
+    @app.route("/admin/residents/<int:resident_id>")
     def resident_profile(resident_id: int):
         resident = get_one(
             """
@@ -479,7 +764,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             payments=payments,
         )
 
-    @app.route("/residents/<int:resident_id>/check-in", methods=["POST"])
+    @app.route("/admin/residents/<int:resident_id>/check-in", methods=["POST"])
     def check_in_resident(resident_id: int):
         resident = get_one(
             """
@@ -525,7 +810,7 @@ def create_app(test_config: dict | None = None) -> Flask:
         )
         return redirect(url_for("residents"))
 
-    @app.route("/residents/<int:resident_id>/leave", methods=["POST"])
+    @app.route("/admin/residents/<int:resident_id>/leave", methods=["POST"])
     def mark_resident_left(resident_id: int):
         resident = get_one(
             """
@@ -572,7 +857,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             )
         return redirect(url_for("residents"))
 
-    @app.route("/residents/<int:resident_id>/not-coming", methods=["POST"])
+    @app.route("/admin/residents/<int:resident_id>/not-coming", methods=["POST"])
     def mark_resident_not_coming(resident_id: int):
         resident = get_one(
             """
@@ -618,7 +903,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             )
         return redirect(url_for("residents", status="Not Coming"))
 
-    @app.route("/residents/<int:resident_id>/reactivate", methods=["POST"])
+    @app.route("/admin/residents/<int:resident_id>/reactivate", methods=["POST"])
     def reactivate_resident(resident_id: int):
         resident = get_one("SELECT * FROM residents WHERE id = %s", (resident_id,))
         room_id = value_or_none(request.form.get("room_id"))
@@ -643,7 +928,7 @@ def create_app(test_config: dict | None = None) -> Flask:
         flash(f"Resident '{resident['full_name']}' was reactivated as an Active member.", "success")
         return redirect(url_for("residents"))
 
-    @app.route("/residents/<int:resident_id>/edit", methods=["GET", "POST"])
+    @app.route("/admin/residents/<int:resident_id>/edit", methods=["GET", "POST"])
 
     def edit_resident(resident_id: int):
 
@@ -782,7 +1067,7 @@ def create_app(test_config: dict | None = None) -> Flask:
 
         return render_template("resident_form.html", active="residents", resident=resident, rooms=rooms)
 
-    @app.route("/residents/<int:resident_id>/delete", methods=["POST"])
+    @app.route("/admin/residents/<int:resident_id>/delete", methods=["POST"])
     def delete_resident(resident_id: int):
         resident = get_one("SELECT * FROM residents WHERE id = %s", (resident_id,))
         with g.db.cursor() as cur:
@@ -817,7 +1102,7 @@ def create_app(test_config: dict | None = None) -> Flask:
         flash(f"Resident '{resident['full_name']}' was deleted successfully.", "success")
         return redirect(url_for("residents"))
 
-    @app.route("/rooms", methods=["GET", "POST"])
+    @app.route("/admin/rooms", methods=["GET", "POST"])
 
     def rooms():
 
@@ -871,7 +1156,7 @@ def create_app(test_config: dict | None = None) -> Flask:
 
         return render_template("rooms.html", active="rooms", rooms=rows)
 
-    @app.route("/rooms/<int:room_id>/edit", methods=["GET", "POST"])
+    @app.route("/admin/rooms/<int:room_id>/edit", methods=["GET", "POST"])
     def edit_room(room_id: int):
         room = get_one("SELECT * FROM rooms WHERE id = %s", (room_id,))
         if request.method == "POST":
@@ -898,7 +1183,7 @@ def create_app(test_config: dict | None = None) -> Flask:
         ).fetchone()["count"]
         return render_template("room_form.html", active="rooms", room=room, occupied=occupied_count)
 
-    @app.route("/rooms/<int:room_id>/delete", methods=["POST"])
+    @app.route("/admin/rooms/<int:room_id>/delete", methods=["POST"])
     def delete_room(room_id: int):
         room = get_one("SELECT * FROM rooms WHERE id = %s", (room_id,))
         if not room:
@@ -916,7 +1201,7 @@ def create_app(test_config: dict | None = None) -> Flask:
         flash(f"Room '{room['room_number']}' deleted successfully.", "success")
         return redirect(url_for("rooms"))
 
-    @app.route("/fees", methods=["GET", "POST"])
+    @app.route("/admin/fees", methods=["GET", "POST"])
 
     def fees():
 
@@ -964,7 +1249,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             fees=fee_rows(month, adm_month),
         )
 
-    @app.route("/fees/<int:fee_id>/edit", methods=["GET", "POST"])
+    @app.route("/admin/fees/<int:fee_id>/edit", methods=["GET", "POST"])
     def edit_fee(fee_id: int):
         fee = get_one(
             """
@@ -995,7 +1280,7 @@ def create_app(test_config: dict | None = None) -> Flask:
 
         return render_template("fee_form.html", active="fees", fee=fee)
 
-    @app.route("/payments", methods=["GET", "POST"])
+    @app.route("/admin/payments", methods=["GET", "POST"])
 
     def payments():
 
@@ -1188,7 +1473,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             prefill_amount=prefill_amount,
         )
 
-    @app.route("/payments/<int:payment_id>/edit", methods=["GET", "POST"])
+    @app.route("/admin/payments/<int:payment_id>/edit", methods=["GET", "POST"])
 
     def edit_payment(payment_id: int):
 
@@ -1314,7 +1599,7 @@ def create_app(test_config: dict | None = None) -> Flask:
 
         return render_template("payment_form.html", active="payments", payment=payment)
 
-    @app.route("/payments/<int:payment_id>/reverse", methods=["POST"])
+    @app.route("/admin/payments/<int:payment_id>/reverse", methods=["POST"])
 
     def reverse_payment(payment_id: int):
 
@@ -1340,7 +1625,7 @@ def create_app(test_config: dict | None = None) -> Flask:
 
         return redirect(url_for("payments", month=payment.get("payment_month") or payment["month"]))
 
-    @app.route("/receipt/<receipt_number>")
+    @app.route("/admin/receipt/<receipt_number>")
 
     def receipt(receipt_number: str):
 
@@ -1377,7 +1662,7 @@ def create_app(test_config: dict | None = None) -> Flask:
 
         return render_template("receipt.html", active="payments", payment=payment)
 
-    @app.route("/reminders")
+    @app.route("/admin/reminders")
     def reminders():
         month = request.args.get("month") or current_month()
         ensure_monthly_fees(month)
@@ -1408,7 +1693,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             enriched.append(row_dict)
         return render_template("reminders.html", active="reminders", month=month, reminders=enriched)
 
-    @app.route("/reports")
+    @app.route("/admin/reports")
 
     def reports():
 
@@ -1439,7 +1724,7 @@ def create_app(test_config: dict | None = None) -> Flask:
 
         )
 
-    @app.route("/audit")
+    @app.route("/admin/audit")
 
     def audit():
 
@@ -1447,7 +1732,7 @@ def create_app(test_config: dict | None = None) -> Flask:
 
         return render_template("audit.html", active="audit", audits=rows)
 
-    @app.route("/download-database")
+    @app.route("/admin/download-database")
 
     def download_database():
 
