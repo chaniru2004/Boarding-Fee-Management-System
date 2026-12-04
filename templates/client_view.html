@@ -134,64 +134,71 @@
           {% set fees = item.fees %}
           {% set payments = item.payments %}
           <article class="panel glass-panel client-profile-card">
-            <div class="client-card-header">
-              <div class="client-identity">
-                {% if resident.photo_data %}
-                  <img class="client-avatar" src="{{ resident.photo_data }}" alt="{{ resident.full_name }}">
-                {% else %}
-                  <div class="client-avatar client-avatar-placeholder">{{ resident.full_name[:1] }}</div>
-                {% endif %}
-                <div>
-                  <div class="client-name-row">
-                    <h3>{{ resident.full_name }}</h3>
-                    <span class="badge {{ 'badge-active' if resident.status == 'Active' else 'badge-booking' if resident.status == 'Soon to Arrive' else 'badge-inactive' if resident.status in ('Not Coming', 'Inactive') else 'badge-left' }}">
-                      {{ resident.status or 'Unknown' }}
-                    </span>
+            <div class="client-profile-layout">
+              <div class="client-profile-main">
+                <div class="client-card-header">
+                  <div class="client-identity">
+                    <div>
+                      <div class="client-name-row">
+                        <h3>{{ resident.full_name }}</h3>
+                        <span class="badge {{ 'badge-active' if resident.status == 'Active' else 'badge-booking' if resident.status == 'Soon to Arrive' else 'badge-inactive' if resident.status in ('Not Coming', 'Inactive') else 'badge-left' }}">
+                          {{ resident.status or 'Unknown' }}
+                        </span>
+                      </div>
+                      <p class="client-meta-line">
+                        <strong>Room:</strong>
+                        {% if resident.room_number %}
+                          {{ resident.room_number }}{% if resident.room_floor %} ({{ resident.room_floor }}){% endif %}
+                        {% elif resident.status == 'Left' and resident.previous_room_number %}
+                          Previously {{ resident.previous_room_number }}
+                        {% else %}
+                          Not assigned
+                        {% endif %}
+                        &middot;
+                        <strong>Monthly Rate:</strong> Rs. {{ money(resident.monthly_fee) }}
+                      </p>
+                    </div>
                   </div>
-                  <p class="client-meta-line">
-                    <strong>Room:</strong>
-                    {% if resident.room_number %}
-                      {{ resident.room_number }}{% if resident.room_floor %} ({{ resident.room_floor }}){% endif %}
-                    {% elif resident.status == 'Left' and resident.previous_room_number %}
-                      Previously {{ resident.previous_room_number }}
-                    {% else %}
-                      Not assigned
-                    {% endif %}
-                    &middot;
-                    <strong>Monthly Rate:</strong> Rs. {{ money(resident.monthly_fee) }}
-                  </p>
+
+                  <div class="client-summary-pills">
+                    <div class="client-pill glass-pill">
+                      <span>{{ 'Total Due' if month == 'all' else period_label ~ ' Due' }}</span>
+                      <strong>Rs. {{ money(item.display_due) }}</strong>
+                    </div>
+                    <div class="client-pill glass-pill">
+                      <span>{{ 'Total Paid' if month == 'all' else period_label ~ ' Paid' }}</span>
+                      <strong style="color: #15803d;">Rs. {{ money(item.display_paid) }}</strong>
+                    </div>
+                    <div class="client-pill glass-pill">
+                      <span>{{ 'Balance' if month == 'all' else period_label ~ ' Balance' }}</span>
+                      <strong style="color: {{ '#dc2626' if item.display_balance > 0 else '#15803d' }};">Rs. {{ money(item.display_balance) }}</strong>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="client-detail-grid">
+                  <div><span>Phone</span><strong>{{ resident.phone or '-' }}</strong></div>
+                  <div><span>NIC</span><strong>{{ resident.nic or '-' }}</strong></div>
+                  <div><span>Faculty</span><strong>{{ resident.faculty or '-' }}</strong></div>
+                  <div><span>Joined Date</span><strong>{{ resident.joined_date or '-' }}</strong></div>
+                  {% if resident.status == 'Soon to Arrive' and resident.expected_arrival_date %}
+                    <div><span>Expected Arrival</span><strong>{{ resident.expected_arrival_date }}</strong></div>
+                  {% endif %}
+                  {% if resident.status == 'Left' and resident.left_date %}
+                    <div><span>Left Date</span><strong>{{ resident.left_date }}</strong></div>
+                  {% endif %}
+                  <div><span>Guardian</span><strong>{{ resident.guardian_name or '-' }}{% if resident.guardian_phone %} ({{ resident.guardian_phone }}){% endif %}</strong></div>
+                  <div><span>Address</span><strong>{{ resident.address or '-' }}</strong></div>
                 </div>
               </div>
 
-              <div class="client-summary-pills">
-                <div class="client-pill glass-pill">
-                  <span>{{ 'Total Due' if month == 'all' else period_label ~ ' Due' }}</span>
-                  <strong>Rs. {{ money(item.display_due) }}</strong>
-                </div>
-                <div class="client-pill glass-pill">
-                  <span>{{ 'Total Paid' if month == 'all' else period_label ~ ' Paid' }}</span>
-                  <strong style="color: #15803d;">Rs. {{ money(item.display_paid) }}</strong>
-                </div>
-                <div class="client-pill glass-pill">
-                  <span>{{ 'Balance' if month == 'all' else period_label ~ ' Balance' }}</span>
-                  <strong style="color: {{ '#dc2626' if item.display_balance > 0 else '#15803d' }};">Rs. {{ money(item.display_balance) }}</strong>
-                </div>
+              <div class="client-photo-aside">
+                {% if resident.photo_data %}
+                  <img class="client-avatar-lg" src="{{ resident.photo_data }}" alt="{{ resident.full_name }}">
+                {% else %}
+                  <div class="client-avatar-lg client-avatar-placeholder">{{ resident.full_name[:1] }}</div>
+                {% endif %}
               </div>
-            </div>
-
-            <div class="client-detail-grid">
-              <div><span>Phone</span><strong>{{ resident.phone or '-' }}</strong></div>
-              <div><span>NIC</span><strong>{{ resident.nic or '-' }}</strong></div>
-              <div><span>Faculty</span><strong>{{ resident.faculty or '-' }}</strong></div>
-              <div><span>Joined Date</span><strong>{{ resident.joined_date or '-' }}</strong></div>
-              {% if resident.status == 'Soon to Arrive' and resident.expected_arrival_date %}
-                <div><span>Expected Arrival</span><strong>{{ resident.expected_arrival_date }}</strong></div>
-              {% endif %}
-              {% if resident.status == 'Left' and resident.left_date %}
-                <div><span>Left Date</span><strong>{{ resident.left_date }}</strong></div>
-              {% endif %}
-              <div><span>Guardian</span><strong>{{ resident.guardian_name or '-' }}{% if resident.guardian_phone %} ({{ resident.guardian_phone }}){% endif %}</strong></div>
-              <div><span>Address</span><strong>{{ resident.address or '-' }}</strong></div>
             </div>
 
             <details class="client-history-details" {% if profiles|length <= 3 %}open{% endif %}>

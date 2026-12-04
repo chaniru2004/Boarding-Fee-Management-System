@@ -1553,3 +1553,59 @@ dd {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* Right-side Large Profile Photo Layout */
+.client-profile-layout {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.client-profile-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.client-photo-aside {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.client-avatar-lg {
+  width: 148px;
+  height: 172px;
+  border-radius: 18px;
+  object-fit: cover;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  background: rgba(241, 245, 249, 0.85);
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.12);
+}
+
+.client-avatar-lg.client-avatar-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 48px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+@media (max-width: 760px) {
+  .client-profile-layout {
+    flex-direction: column-reverse;
+  }
+
+  .client-photo-aside {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .client-avatar-lg {
+    width: 112px;
+    height: 128px;
+  }
+}
