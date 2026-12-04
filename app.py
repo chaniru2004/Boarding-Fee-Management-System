@@ -169,11 +169,85 @@ def create_app(test_config: dict | None = None) -> Flask:
 
         search_query = (request.args.get("q") or "").strip()
 
-        month = current_month()
+        month = (request.args.get("month") or current_month()).strip()
 
-        ensure_monthly_fees(month)
+        if month != "all" and re.match(r"^\d{4}-\d{2}$", month):
 
-        refresh_all_statuses(month)
+            ensure_monthly_fees(month)
+
+            refresh_all_statuses(month)
+
+        if month == "all":
+
+            month_totals = g.db.execute(
+
+                """
+
+                SELECT
+
+                    COALESCE(SUM(mf.amount_due), 0) AS due,
+
+                    COALESCE(SUM(mf.amount_paid), 0) AS paid,
+
+                    COALESCE(SUM(mf.balance), 0) AS balance
+
+                FROM monthly_fees mf
+
+                JOIN residents r ON r.id = mf.resident_id
+
+                WHERE NOT (
+
+                    r.status = 'Left'
+
+                    AND r.left_date IS NOT NULL
+
+                    AND mf.month != 'Admission'
+
+                    AND mf.month > to_char(r.left_date, 'YYYY-MM')
+
+                )
+
+                """
+
+            ).fetchone()
+
+        else:
+
+            month_totals = g.db.execute(
+
+                """
+
+                SELECT
+
+                    COALESCE(SUM(mf.amount_due), 0) AS due,
+
+                    COALESCE(SUM(mf.amount_paid), 0) AS paid,
+
+                    COALESCE(SUM(mf.balance), 0) AS balance
+
+                FROM monthly_fees mf
+
+                JOIN residents r ON r.id = mf.resident_id
+
+                WHERE mf.month = %s
+
+                  AND NOT (
+
+                      r.status = 'Left'
+
+                      AND r.left_date IS NOT NULL
+
+                      AND mf.month != 'Admission'
+
+                      AND mf.month > to_char(r.left_date, 'YYYY-MM')
+
+                  )
+
+                """,
+
+                (month,),
+
+            ).fetchone()
 
         residents_rows = g.db.execute(
 
@@ -335,6 +409,24 @@ def create_app(test_config: dict | None = None) -> Flask:
 
             total_balance = sum((Decimal(str(f["balance"] or 0)) for f in r_fees), Decimal("0"))
 
+            if month == "all":
+
+                display_due = total_due
+
+                display_paid = total_paid
+
+                display_balance = total_balance
+
+            else:
+
+                month_fees = [f for f in r_fees if f["month"] == month]
+
+                display_due = sum((Decimal(str(f["amount_due"] or 0)) for f in month_fees), Decimal("0"))
+
+                display_paid = sum((Decimal(str(f["amount_paid"] or 0)) for f in month_fees), Decimal("0"))
+
+                display_balance = sum((Decimal(str(f["balance"] or 0)) for f in month_fees), Decimal("0"))
+
             current_fee = next((f for f in r_fees if f["month"] == month), None)
 
             profiles.append(
@@ -353,6 +445,12 @@ def create_app(test_config: dict | None = None) -> Flask:
 
                     "total_balance": total_balance,
 
+                    "display_due": display_due,
+
+                    "display_paid": display_paid,
+
+                    "display_balance": display_balance,
+
                     "current_fee": current_fee,
 
                 }
@@ -367,11 +465,15 @@ def create_app(test_config: dict | None = None) -> Flask:
 
             counts=counts,
 
+            month_totals=month_totals,
+
             status_filter=status_filter,
 
             search_query=search_query,
 
             month=month,
+
+            client_month_options=get_month_options(selected_month=month),
 
         )
 

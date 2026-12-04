@@ -6,11 +6,17 @@
   <title>Client Details - Boarding Fee Management</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
 </head>
-<body class="standalone-body">
-  <header class="client-topbar">
+<body class="standalone-body glass-body">
+  <div class="glass-bg-orbs" aria-hidden="true">
+    <span class="orb orb-1"></span>
+    <span class="orb orb-2"></span>
+    <span class="orb orb-3"></span>
+  </div>
+
+  <header class="client-topbar glass-topbar">
     <div class="client-topbar-inner">
       <div class="brand">
-        <span class="brand-badge">
+        <span class="brand-badge glass-brand-badge">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
             <polyline points="9 22 9 12 15 12 15 22"></polyline>
@@ -18,58 +24,94 @@
         </span>
         <div>
           <h1>Boarding Fee Management</h1>
-          <span class="client-topbar-sub">Client Details &amp; Resident Profiles</span>
+          <span class="client-topbar-sub">Client Details &amp; Financial Overview</span>
         </div>
       </div>
       <div class="client-topbar-actions">
         {% if admin_username %}
-          <a class="button-link" href="{{ url_for('dashboard') }}">Open Admin Panel</a>
+          <a class="button-link glass-cta" href="{{ url_for('dashboard') }}">Open Admin Panel</a>
         {% else %}
-          <a class="button-link" href="{{ url_for('admin_login') }}">Admin Login</a>
+          <a class="button-link glass-cta" href="{{ url_for('admin_login') }}">Admin Login</a>
         {% endif %}
       </div>
     </div>
   </header>
 
   <main class="client-main">
+    {% set period_label = 'All Months' if month == 'all' else format_month(month) %}
     <section class="page-head">
       <div>
-        <p class="eyebrow">Resident Directory · {{ format_month(month) }}</p>
-        <h2>Client Details View</h2>
+        <p class="eyebrow">Resident Directory &middot; {{ period_label }}</p>
+        <h2>Client Details Dashboard</h2>
       </div>
       <div class="profile-actions">
-        <button type="button" class="button-secondary" id="toggleAllDetailsBtn" onclick="toggleAllClientDetails()">Expand All History</button>
+        <button type="button" class="button-secondary glass-btn-secondary" id="toggleAllDetailsBtn" onclick="toggleAllClientDetails()">Expand All History</button>
       </div>
     </section>
 
-    <section class="stats">
-      <article>
-        <span>Total Residents</span>
-        <strong>{{ counts.total }}</strong>
-      </article>
-      <article>
-        <span>Active</span>
-        <strong style="color: #15803d;">{{ counts.active }}</strong>
-      </article>
-      <article>
-        <span>Soon to Arrive</span>
-        <strong style="color: #0284c7;">{{ counts.soon }}</strong>
-      </article>
-      <article>
-        <span>Left Boarding</span>
-        <strong style="color: #b45309;">{{ counts.left }}</strong>
-      </article>
+    <section class="glass-kpi-section">
+      <div class="glass-finance-grid">
+        <article class="glass-stat glass-stat-accent">
+          <div class="glass-stat-head">
+            <span>{{ period_label }} &middot; Collected</span>
+            <span class="glass-dot glass-dot-green"></span>
+          </div>
+          <strong style="color: #0f766e;">Rs. {{ money(month_totals.paid) }}</strong>
+        </article>
+        <article class="glass-stat glass-stat-blue">
+          <div class="glass-stat-head">
+            <span>{{ period_label }} &middot; Due Amount</span>
+            <span class="glass-dot glass-dot-blue"></span>
+          </div>
+          <strong>Rs. {{ money(month_totals.due) }}</strong>
+        </article>
+        <article class="glass-stat glass-stat-amber">
+          <div class="glass-stat-head">
+            <span>{{ period_label }} &middot; Balance</span>
+            <span class="glass-dot glass-dot-amber"></span>
+          </div>
+          <strong style="color: {{ '#dc2626' if month_totals.balance > 0 else '#15803d' }};">Rs. {{ money(month_totals.balance) }}</strong>
+        </article>
+      </div>
+
+      <div class="stats glass-people-grid">
+        <article class="glass-stat">
+          <span>Total Residents</span>
+          <strong>{{ counts.total }}</strong>
+        </article>
+        <article class="glass-stat">
+          <span>Active</span>
+          <strong style="color: #15803d;">{{ counts.active }}</strong>
+        </article>
+        <article class="glass-stat">
+          <span>Soon to Arrive</span>
+          <strong style="color: #0284c7;">{{ counts.soon }}</strong>
+        </article>
+        <article class="glass-stat">
+          <span>Left Boarding</span>
+          <strong style="color: #b45309;">{{ counts.left }}</strong>
+        </article>
+      </div>
     </section>
 
-    <form class="panel client-filter-bar" method="get" action="{{ url_for('client_details') }}">
+    <form id="clientFilterForm" class="panel glass-panel client-filter-bar" method="get" action="{{ url_for('client_details') }}">
       <div class="client-filter-fields">
         <div class="client-search-field">
           <label class="field-label" for="clientSearch">Search Resident, Room, NIC, Phone, or Faculty</label>
-          <input id="clientSearch" name="q" type="search" value="{{ search_query }}" placeholder="Search by name, room number, NIC, phone...">
+          <input id="clientSearch" name="q" type="search" value="{{ search_query }}" placeholder="Type name, room number, NIC, phone and press Enter...">
+        </div>
+        <div class="client-month-field">
+          <label class="field-label" for="monthFilter">Month</label>
+          <select id="monthFilter" name="month" onchange="this.form.submit()">
+            <option value="all" {{ 'selected' if month == 'all' else '' }}>All Months</option>
+            {% for opt in client_month_options %}
+              <option value="{{ opt.value }}" {{ 'selected' if month == opt.value else '' }}>{{ opt.label }}</option>
+            {% endfor %}
+          </select>
         </div>
         <div class="client-status-field">
           <label class="field-label" for="statusFilter">Status</label>
-          <select id="statusFilter" name="status">
+          <select id="statusFilter" name="status" onchange="this.form.submit()">
             <option value="">All Statuses</option>
             <option value="Active" {{ 'selected' if status_filter == 'Active' else '' }}>Active</option>
             <option value="Soon to Arrive" {{ 'selected' if status_filter == 'Soon to Arrive' else '' }}>Soon to Arrive</option>
@@ -78,12 +120,11 @@
           </select>
         </div>
       </div>
-      <div class="client-filter-actions">
-        <button type="submit">Filter</button>
-        {% if search_query or status_filter %}
-          <a class="button-link button-secondary" href="{{ url_for('client_details') }}">Clear</a>
-        {% endif %}
-      </div>
+      {% if search_query or status_filter or month != current_month %}
+        <div class="client-filter-actions">
+          <a class="button-link button-secondary glass-btn-secondary" href="{{ url_for('client_details') }}">Reset</a>
+        </div>
+      {% endif %}
     </form>
 
     {% if profiles %}
@@ -92,7 +133,7 @@
           {% set resident = item.resident %}
           {% set fees = item.fees %}
           {% set payments = item.payments %}
-          <article class="panel client-profile-card">
+          <article class="panel glass-panel client-profile-card">
             <div class="client-card-header">
               <div class="client-identity">
                 {% if resident.photo_data %}
@@ -117,23 +158,23 @@
                       Not assigned
                     {% endif %}
                     &middot;
-                    <strong>Monthly Fee:</strong> Rs. {{ money(resident.monthly_fee) }}
+                    <strong>Monthly Rate:</strong> Rs. {{ money(resident.monthly_fee) }}
                   </p>
                 </div>
               </div>
 
               <div class="client-summary-pills">
-                <div class="client-pill">
-                  <span>Total Due</span>
-                  <strong>Rs. {{ money(item.total_due) }}</strong>
+                <div class="client-pill glass-pill">
+                  <span>{{ 'Total Due' if month == 'all' else period_label ~ ' Due' }}</span>
+                  <strong>Rs. {{ money(item.display_due) }}</strong>
                 </div>
-                <div class="client-pill">
-                  <span>Total Paid</span>
-                  <strong style="color: #15803d;">Rs. {{ money(item.total_paid) }}</strong>
+                <div class="client-pill glass-pill">
+                  <span>{{ 'Total Paid' if month == 'all' else period_label ~ ' Paid' }}</span>
+                  <strong style="color: #15803d;">Rs. {{ money(item.display_paid) }}</strong>
                 </div>
-                <div class="client-pill">
-                  <span>Balance</span>
-                  <strong style="color: {{ '#dc2626' if item.total_balance > 0 else '#15803d' }};">Rs. {{ money(item.total_balance) }}</strong>
+                <div class="client-pill glass-pill">
+                  <span>{{ 'Balance' if month == 'all' else period_label ~ ' Balance' }}</span>
+                  <strong style="color: {{ '#dc2626' if item.display_balance > 0 else '#15803d' }};">Rs. {{ money(item.display_balance) }}</strong>
                 </div>
               </div>
             </div>
@@ -162,7 +203,7 @@
               <div class="client-history-body">
                 <div>
                   <h4>Fee Schedule &amp; Status</h4>
-                  <div class="table-container">
+                  <div class="table-container glass-table-wrap">
                     <table>
                       <thead>
                         <tr>
@@ -176,7 +217,7 @@
                       </thead>
                       <tbody>
                         {% for fee in fees %}
-                          <tr>
+                          <tr class="{{ 'row-selected-month' if month != 'all' and fee.month == month else '' }}">
                             <td><strong>{{ 'Admission Fee' if fee.month == 'Admission' else format_month(fee.month) }}</strong></td>
                             <td>{{ fee.due_date or '-' }}</td>
                             <td>Rs. {{ money(fee.amount_due) }}</td>
@@ -198,7 +239,7 @@
 
                 <div>
                   <h4>Payment History</h4>
-                  <div class="table-container">
+                  <div class="table-container glass-table-wrap">
                     <table>
                       <thead>
                         <tr>
@@ -211,7 +252,7 @@
                       </thead>
                       <tbody>
                         {% for payment in payments %}
-                          <tr class="{{ 'row-reversed' if payment.is_reversed else '' }}">
+                          <tr class="{{ 'row-reversed' if payment.is_reversed else '' }} {{ 'row-selected-month' if month != 'all' and payment.month == month else '' }}">
                             <td>{{ payment.payment_date or '-' }}</td>
                             <td>{{ 'Admission Fee' if payment.month == 'Admission' else format_month(payment.month) }}</td>
                             <td>
@@ -236,7 +277,7 @@
         {% endfor %}
       </div>
     {% else %}
-      <section class="panel empty-state">
+      <section class="panel glass-panel empty-state">
         <p style="margin: 0;">No resident profiles match your filter.</p>
       </section>
     {% endif %}
