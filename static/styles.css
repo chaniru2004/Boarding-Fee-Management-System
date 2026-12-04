@@ -1521,11 +1521,20 @@ dd {
   border: 1px solid rgba(148, 163, 184, 0.35);
 }
 
+.button-secondary,
 .glass-btn-secondary {
-  background: rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.88);
+  color: var(--ink);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(148, 163, 184, 0.35);
+  border: 1px solid rgba(148, 163, 184, 0.45);
+}
+
+.button-secondary:hover,
+.glass-btn-secondary:hover {
+  background: #ffffff;
+  color: var(--accent);
+  border-color: var(--accent);
 }
 
 .client-month-field {
