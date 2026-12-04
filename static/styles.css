@@ -1619,3 +1619,123 @@ dd {
     height: 128px;
   }
 }
+
+
+/* Mobile Responsiveness for Client Dashboard & Login */
+.client-history-body > div {
+  min-width: 0;
+}
+
+.client-history-details .table-container {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 760px) {
+  .client-main {
+    padding: 20px 16px 36px;
+  }
+
+  .client-topbar-inner {
+    padding: 12px 16px;
+  }
+
+  .glass-people-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .client-summary-pills {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .client-pill {
+    min-width: 0;
+    padding: 8px 10px;
+  }
+
+  .client-pill strong {
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 540px) {
+  .client-topbar-inner {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .client-topbar .brand h1 {
+    font-size: 15px;
+  }
+
+  .client-topbar-sub {
+    font-size: 11px;
+  }
+
+  .client-topbar-actions {
+    margin-left: auto;
+  }
+
+  .client-topbar-actions .button-link {
+    width: auto;
+    padding: 8px 12px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .client-filter-bar {
+    padding: 14px;
+    gap: 12px;
+  }
+
+  .client-filter-fields {
+    gap: 10px;
+  }
+
+  .client-search-field,
+  .client-month-field,
+  .client-status-field,
+  .client-filter-actions {
+    flex: 1 1 100%;
+  }
+
+  .client-profile-card {
+    padding: 16px;
+  }
+
+  .client-name-row h3 {
+    font-size: 16px;
+  }
+
+  .client-summary-pills {
+    grid-template-columns: 1fr;
+  }
+
+  .client-detail-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 12px;
+  }
+
+  .client-history-details summary {
+    font-size: 13px;
+  }
+
+  .login-shell {
+    padding: 16px;
+  }
+
+  .login-card {
+    padding: 22px 18px;
+  }
+}
+
+@media (max-width: 380px) {
+  .client-detail-grid {
+    grid-template-columns: 1fr;
+  }
+}
