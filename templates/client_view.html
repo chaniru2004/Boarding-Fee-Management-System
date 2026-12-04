@@ -227,7 +227,7 @@
                           <tr class="{{ 'row-selected-month' if month != 'all' and fee.month == month else '' }}">
                             <td><strong>{{ 'Admission Fee' if fee.month == 'Admission' else format_month(fee.month) }}</strong></td>
                             <td>{{ fee.due_date or '-' }}</td>
-                            <td>Rs. {{ money(fee.amount_due) }}</td>
+                            <td>Rs. {{ money(fee.remaining_due) }}</td>
                             <td>Rs. {{ money(fee.amount_paid) }}</td>
                             <td><strong>Rs. {{ money(fee.balance) }}</strong></td>
                             <td>

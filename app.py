@@ -17,7 +17,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 
 import pg8000.dbapi
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 try:
     import scramp
@@ -64,8 +64,32 @@ MAX_RESIDENT_UPLOAD_BYTES = 12 * 1024 * 1024
 ALLOWED_RESIDENT_PHOTO_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif"}
 
 
+def normalize_photo_orientation(photo_data: str | None) -> str | None:
+    """Apply EXIF orientation to a base64 data URL image if needed."""
+    if not photo_data or not isinstance(photo_data, str) or ";base64," not in photo_data:
+        return photo_data
+    try:
+        header, b64_payload = photo_data.split(";base64,", 1)
+        raw_bytes = base64.b64decode(b64_payload)
+        with Image.open(io.BytesIO(raw_bytes)) as img:
+            exif = img.getexif()
+            orientation = exif.get(274, 1) if exif else 1
+            if orientation == 1:
+                return photo_data
+            transposed = ImageOps.exif_transpose(img)
+            out = io.BytesIO()
+            fmt = "PNG" if "png" in header.lower() else "JPEG"
+            if fmt == "JPEG" and transposed.mode not in ("RGB", "L"):
+                transposed = transposed.convert("RGB")
+            transposed.save(out, format=fmt, quality=88, optimize=True)
+            mime = "image/png" if fmt == "PNG" else "image/jpeg"
+            return f"data:{mime};base64,{base64.b64encode(out.getvalue()).decode('ascii')}"
+    except Exception:
+        return photo_data
+
+
 def resident_photo_from_upload(file_storage):
-    """Return a data URL, compressing oversized resident photos automatically."""
+    """Return a data URL, fixing EXIF orientation and compressing oversized photos."""
     if not file_storage or not file_storage.filename:
         return None
     content_type = (file_storage.mimetype or "").lower()
@@ -76,18 +100,24 @@ def resident_photo_from_upload(file_storage):
         raise ValueError("Resident photos must be 12 MB or smaller before compression.")
     if not photo_bytes:
         return None
-    if len(photo_bytes) > MAX_RESIDENT_PHOTO_BYTES:
-        try:
-            with Image.open(io.BytesIO(photo_bytes)) as image:
-                image = image.convert("RGB")
+    try:
+        with Image.open(io.BytesIO(photo_bytes)) as image:
+            exif = image.getexif()
+            orientation = exif.get(274, 1) if exif else 1
+            needs_reencode = len(photo_bytes) > MAX_RESIDENT_PHOTO_BYTES or orientation != 1
+            if needs_reencode:
+                image = ImageOps.exif_transpose(image)
+                if image.mode not in ("RGB", "L"):
+                    image = image.convert("RGB")
                 compressed = io.BytesIO()
                 compressed_photo = None
                 for max_dimension in (1600, 1280, 1024, 800):
-                    image.thumbnail((max_dimension, max_dimension), Image.Resampling.LANCZOS)
+                    copy_img = image.copy()
+                    copy_img.thumbnail((max_dimension, max_dimension), Image.Resampling.LANCZOS)
                     for quality in range(85, 35, -5):
                         compressed.seek(0)
                         compressed.truncate(0)
-                        image.save(compressed, format="JPEG", quality=quality, optimize=True)
+                        copy_img.save(compressed, format="JPEG", quality=quality, optimize=True)
                         if compressed.tell() <= MAX_RESIDENT_PHOTO_BYTES:
                             compressed_photo = compressed.getvalue()
                             break
@@ -97,8 +127,8 @@ def resident_photo_from_upload(file_storage):
                     raise ValueError("This image could not be compressed below 2 MB.")
                 photo_bytes = compressed_photo
                 content_type = "image/jpeg"
-        except (UnidentifiedImageError, OSError) as exc:
-            raise ValueError("The uploaded file is not a valid image.") from exc
+    except (UnidentifiedImageError, OSError) as exc:
+        raise ValueError("The uploaded file is not a valid image.") from exc
     return f"data:{content_type};base64,{base64.b64encode(photo_bytes).decode('ascii')}"
 
 def create_app(test_config: dict | None = None) -> Flask:
@@ -185,7 +215,7 @@ def create_app(test_config: dict | None = None) -> Flask:
 
                 SELECT
 
-                    COALESCE(SUM(mf.amount_due), 0) AS due,
+                    COALESCE(SUM(GREATEST(mf.amount_due - mf.amount_paid, 0)), 0) AS due,
 
                     COALESCE(SUM(mf.amount_paid), 0) AS paid,
 
@@ -219,7 +249,7 @@ def create_app(test_config: dict | None = None) -> Flask:
 
                 SELECT
 
-                    COALESCE(SUM(mf.amount_due), 0) AS due,
+                    COALESCE(SUM(GREATEST(mf.amount_due - mf.amount_paid, 0)), 0) AS due,
 
                     COALESCE(SUM(mf.amount_paid), 0) AS paid,
 
@@ -399,11 +429,29 @@ def create_app(test_config: dict | None = None) -> Flask:
 
                     continue
 
-            r_fees = fees_by_resident.get(r["id"], [])
+            r_fees = []
+
+            for f in fees_by_resident.get(r["id"], []):
+
+                f_copy = dict(f)
+
+                f_due = Decimal(str(f_copy.get("amount_due") or 0))
+
+                f_paid = Decimal(str(f_copy.get("amount_paid") or 0))
+
+                f_copy["remaining_due"] = max(f_due - f_paid, Decimal("0"))
+
+                r_fees.append(f_copy)
 
             r_payments = payments_by_resident.get(r["id"], [])
 
-            total_due = sum((Decimal(str(f["amount_due"] or 0)) for f in r_fees), Decimal("0"))
+            if r.get("photo_data"):
+
+                r = dict(r)
+
+                r["photo_data"] = normalize_photo_orientation(r["photo_data"])
+
+            total_due = sum((f["remaining_due"] for f in r_fees), Decimal("0"))
 
             total_paid = sum((Decimal(str(f["amount_paid"] or 0)) for f in r_fees), Decimal("0"))
 
@@ -421,7 +469,7 @@ def create_app(test_config: dict | None = None) -> Flask:
 
                 month_fees = [f for f in r_fees if f["month"] == month]
 
-                display_due = sum((Decimal(str(f["amount_due"] or 0)) for f in month_fees), Decimal("0"))
+                display_due = sum((f["remaining_due"] for f in month_fees), Decimal("0"))
 
                 display_paid = sum((Decimal(str(f["amount_paid"] or 0)) for f in month_fees), Decimal("0"))
 
